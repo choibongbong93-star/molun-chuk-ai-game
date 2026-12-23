@@ -1,0 +1,1508 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>모른 척 — 눈치왕 AI에게 보물 문을 들키지 마라</title>
+<meta name="description" content="모른 척(MOLUN-CHUK): 커서의 움직임을 실시간으로 읽어 보물 문을 봉인하는 AI '눈치'와의 심리전. 브라우저에서 100% 동작하는 웹 AI 게임 프로토타입.">
+<style>
+  :root{
+    --ink:#eef0ff; --dim:#9aa2cc; --dim2:#6f77a6;
+    --cyan:#6ee7ff; --violet:#a78bfa; --pink:#ff5cc8; --gold:#ffd166;
+    --line:rgba(255,255,255,.10);
+    --serif:'Nanum Myeongjo','Noto Serif CJK KR','Noto Serif KR',Batang,'바탕',Georgia,serif;
+    --sans:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:#04050d; color:var(--ink); font-family:var(--sans);
+    overflow:hidden; -webkit-user-select:none; user-select:none;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::before{
+    content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(1100px 620px at 50% -12%, rgba(84,64,190,.42) 0%, rgba(28,22,74,.0) 62%),
+      radial-gradient(700px 520px at 12% 105%, rgba(24,110,160,.22) 0%, rgba(0,0,0,0) 70%),
+      radial-gradient(700px 520px at 90% 100%, rgba(150,40,130,.16) 0%, rgba(0,0,0,0) 70%),
+      linear-gradient(180deg,#070a1c 0%, #04050d 60%, #02030a 100%);
+  }
+  body::after{
+    content:''; position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(2,3,10,.72) 100%);
+  }
+  #bg{position:fixed; inset:0; z-index:1; pointer-events:none;}
+  #fx{position:fixed; inset:0; z-index:40; pointer-events:none; overflow:hidden;}
+  #app{position:relative; z-index:2; height:100vh; display:flex; flex-direction:column; padding:10px 26px 10px;}
+
+  /* ============ HUD ============ */
+  #hud{flex:0 0 auto; height:54px; display:flex; align-items:center; justify-content:space-between; gap:12px;}
+  .hudLeft{display:flex; align-items:center; gap:12px;}
+  .logo{font-family:var(--serif); font-weight:700; font-size:26px; letter-spacing:3px; line-height:1;
+        background:linear-gradient(90deg,#ffd166,#ffe9b0 40%,#6ee7ff); -webkit-background-clip:text; background-clip:text; color:transparent;
+        filter:drop-shadow(0 0 14px rgba(255,209,102,.25));}
+  .logo small{display:block; font-family:var(--sans); font-weight:600; font-size:9.5px; letter-spacing:2.6px; color:var(--dim2);
+              -webkit-text-fill-color:var(--dim2); margin-top:3px;}
+  .versus{font-size:12.5px; color:var(--dim); padding:4px 10px; border:1px solid var(--line); border-radius:99px; background:rgba(255,255,255,.03);}
+  .versus b{color:#c9d4ff;}
+  #scoreBar{display:flex; align-items:center; gap:14px; padding:6px 16px; border-radius:99px;
+            background:rgba(255,255,255,.035); border:1px solid var(--line); backdrop-filter:blur(6px);}
+  .sbSide{display:flex; align-items:center; gap:8px;}
+  .sbSide .lbl{font-size:12.5px; color:var(--dim); letter-spacing:1px;}
+  .sbSide.me .lbl{color:#ffe2a6;}
+  .sbSide.ai .lbl{color:#a9dbff;}
+  .gems{display:flex; gap:5px;}
+  .gem{width:13px; height:13px; transform:rotate(45deg); border-radius:2px; border:1.5px solid rgba(255,255,255,.25); background:rgba(255,255,255,.04); transition:all .25s ease;}
+  .me .gem.on{background:linear-gradient(135deg,#ffe08a,#ffb648); border-color:#ffd166; box-shadow:0 0 12px rgba(255,209,102,.8);}
+  .ai .gem.on{background:linear-gradient(135deg,#9fe5ff,#7c8cff); border-color:#8fdcff; box-shadow:0 0 12px rgba(110,231,255,.85);}
+  .scoreNums{font-family:var(--serif); font-size:26px; font-weight:700; letter-spacing:1px; display:flex; align-items:center; gap:6px; min-width:74px; justify-content:center;}
+  .scoreNums i{font-style:normal; color:var(--dim2); font-size:18px;}
+  .scoreNums #numMe{color:#ffe2a6;} .scoreNums #numAI{color:#a9dbff;}
+  .roundTag{font-size:12px; letter-spacing:2px; color:var(--dim); padding-left:12px; border-left:1px solid var(--line);}
+  .roundTag b{color:#e8ecff; font-size:14px;}
+  .hudRight{display:flex; align-items:center; gap:8px;}
+  .iconBtn{width:38px; height:38px; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--ink);
+           font-size:16px; cursor:pointer; transition:all .15s ease; display:flex; align-items:center; justify-content:center;}
+  .iconBtn:hover{background:rgba(110,231,255,.14); border-color:rgba(110,231,255,.5);}
+  .learnTag{font-size:11.5px; color:var(--dim2); letter-spacing:.5px;}
+
+  /* ============ BOARD ============ */
+  #board{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; align-items:center;}
+  #nunchiZone{flex:0 0 auto; display:flex; align-items:center; justify-content:center; gap:6px; height:clamp(150px, 21vh, 205px); padding-top:2px;}
+  .eyeCol{display:flex; flex-direction:column; align-items:center; position:relative;}
+  #eye{width:430px; height:186px; display:block;}
+  .eyeName{position:absolute; top:-12px; left:50%; transform:translateX(-50%); font-size:11.5px; letter-spacing:3px; color:#a9dbff;
+           text-shadow:0 0 12px rgba(110,231,255,.5); white-space:nowrap;}
+  .eyeName b{font-family:var(--serif); font-size:15px; letter-spacing:6px; color:#e6f6ff;}
+  .eyeName span{color:var(--dim); margin-left:6px;}
+  .bubble{position:relative; max-width:420px; min-width:300px; min-height:64px; padding:12px 17px 12px 19px; border-radius:16px;
+          background:linear-gradient(180deg, rgba(110,231,255,.13), rgba(139,92,246,.11)); border:1px solid rgba(110,231,255,.36);
+          color:#eaf6ff; font-size:15.5px; line-height:1.52; box-shadow:0 0 34px rgba(110,231,255,.13), inset 0 0 20px rgba(110,231,255,.05);
+          margin-left:12px; letter-spacing:-.1px; word-break:keep-all;}
+  .bubble::before{content:''; position:absolute; left:-7px; top:26px; width:12px; height:12px; transform:rotate(45deg);
+                  background:#0e1840; border-left:1px solid rgba(110,231,255,.36); border-bottom:1px solid rgba(110,231,255,.36);}
+  .bubble.pop{animation:bubblePop .22s ease;}
+  @keyframes bubblePop{0%{transform:scale(.97); opacity:.4} 100%{transform:scale(1); opacity:1}}
+  .bubble .caret{display:inline-block; width:7px; height:15px; background:#6ee7ff; margin-left:2px; vertical-align:-2px; opacity:.8; animation:blinkC .7s steps(1) infinite;}
+  @keyframes blinkC{50%{opacity:0}}
+
+  #playArea{flex:1 1 auto; min-height:0; width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;}
+  #phaseBar{display:flex; align-items:center; gap:12px; width:min(940px, 90vw); height:22px;}
+  #phaseLabel{font-size:11.5px; letter-spacing:2.5px; color:var(--dim); width:74px; text-align:right;}
+  #timerTrack{flex:1; height:6px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; position:relative;}
+  #timerFill{height:100%; width:100%; border-radius:99px; background:linear-gradient(90deg,#6ee7ff,#a78bfa 55%,#ff5cc8); box-shadow:0 0 14px rgba(110,231,255,.6);}
+  #timerText{font-size:12.5px; color:var(--dim); width:48px; font-variant-numeric:tabular-nums;}
+
+  #doors{display:grid; grid-template-columns:repeat(4, 1fr); gap:clamp(14px, 2.2vw, 32px); width:min(1000px, 90vw);}
+  .door{--c:#fff; --c2:#fff; --rgb:255,255,255; position:relative; display:flex; flex-direction:column; align-items:center; gap:7px;}
+  .door[data-i="0"]{--c:#ffb648; --c2:#ff7a1a; --rgb:255,182,72;}
+  .door[data-i="1"]{--c:#9cc4ff; --c2:#4d7dfb; --rgb:156,196,255;}
+  .door[data-i="2"]{--c:#c9a8ff; --c2:#8b5cf6; --rgb:201,168,255;}
+  .door[data-i="3"]{--c:#ff8776; --c2:#ef4444; --rgb:255,135,118;}
+  .doorBody{position:relative; width:clamp(128px, 12.6vw, 196px); height:clamp(196px, 31.5vh, 292px);
+            border-radius:50% 50% 14px 14px / 40% 40% 14px 14px; overflow:hidden; cursor:default;
+            background:
+              radial-gradient(120% 78% at 50% 8%, rgba(var(--rgb), .30) 0%, rgba(var(--rgb), 0) 62%),
+              linear-gradient(180deg, rgba(var(--rgb),.20) 0%, rgba(var(--rgb),.07) 52%, rgba(10,12,32,.70) 100%);
+            border:1.5px solid rgba(var(--rgb), .55);
+            box-shadow:0 0 34px rgba(var(--rgb), .20), inset 0 0 34px rgba(var(--rgb), .16), inset 0 -22px 40px rgba(0,0,0,.55);
+            transition:transform .16s ease, box-shadow .2s ease, filter .35s ease, border-color .2s ease;}
+  .doorBody::before{content:''; position:absolute; inset:9px; border-radius:50% 50% 9px 9px / 40% 40% 9px 9px;
+                    border:1px solid rgba(var(--rgb), .22); pointer-events:none;}
+  .doorBody::after{content:''; position:absolute; left:50%; top:0; bottom:0; width:1px; background:linear-gradient(180deg, rgba(var(--rgb),.0), rgba(var(--rgb),.18) 30%, rgba(var(--rgb),.0)); pointer-events:none;}
+  .glyphWrap{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none;}
+  .glyphWrap svg{width:46%; height:auto; color:var(--c); filter:drop-shadow(0 0 16px rgba(var(--rgb), .85)); opacity:.95; transition:transform .2s ease;}
+  .door.inside .doorBody{transform:translateY(-6px); border-color:rgba(var(--rgb), .95);
+                         box-shadow:0 0 50px rgba(var(--rgb), .55), inset 0 0 40px rgba(var(--rgb), .30), inset 0 -22px 40px rgba(0,0,0,.5);}
+  .door.inside .glyphWrap svg{transform:scale(1.06);}
+  .rune{position:absolute; top:15%; left:50%; transform:translate(-50%,-50%) scale(.4); font-size:clamp(28px, 2.8vw, 42px); color:#fff6c9; opacity:0;
+        text-shadow:0 0 22px #ffd166, 0 0 46px #ff9d00; pointer-events:none; transition:opacity .12s ease, transform .12s ease; z-index:3;}
+  .door.runeOn .rune{opacity:1; transform:translate(-50%,-50%) scale(1); animation:runePulse .45s ease-in-out infinite alternate;}
+  @keyframes runePulse{from{filter:brightness(1)} to{filter:brightness(1.6) drop-shadow(0 0 14px #ffd166)}}
+  .sealOverlay{position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+               opacity:0; pointer-events:none; transition:opacity .25s ease; border-radius:inherit;
+               background:repeating-linear-gradient(135deg, rgba(255,70,100,.14) 0 10px, rgba(0,0,0,0) 10px 22px), rgba(4,5,16,.68);}
+  .door.sealed .sealOverlay{opacity:1;}
+  .door.sealed .doorBody{filter:saturate(.25) brightness(.62); border-color:rgba(255,77,109,.8); box-shadow:0 0 36px rgba(255,77,109,.35), inset 0 0 40px rgba(255,77,109,.18);}
+  .door.sealed .glyphWrap svg{opacity:.35;}
+  .lockStamp{font-family:var(--serif); font-weight:700; font-size:clamp(22px, 2vw, 30px); letter-spacing:8px; padding:4px 10px 4px 18px; color:#ff5d7d; border:3px solid #ff5d7d; border-radius:6px;
+             transform:rotate(-10deg); text-shadow:0 0 16px rgba(255,77,109,.7); box-shadow:0 0 22px rgba(255,77,109,.35); background:rgba(30,4,12,.5);}
+  .lockIcon{font-size:26px; filter:drop-shadow(0 0 10px rgba(255,77,109,.8));}
+  .door.opened .doorBody{filter:brightness(1.45) saturate(1.25); border-color:#fff2c4; box-shadow:0 0 70px rgba(255,224,138,.85), inset 0 0 60px rgba(255,224,138,.55);}
+  .door.shake{animation:shake .32s ease;}
+  @keyframes shake{0%,100%{transform:translateX(0)} 25%{transform:translateX(-7px)} 50%{transform:translateX(6px)} 75%{transform:translateX(-4px)}}
+
+  .topTag{position:absolute; top:-9px; left:50%; transform:translateX(-50%) translateY(4px); z-index:5; white-space:nowrap;
+          font-size:10.5px; letter-spacing:1px; padding:3px 10px; border-radius:99px; color:#1a0a12; font-weight:700;
+          background:linear-gradient(90deg,#ffd9e2,#ff9ab4); box-shadow:0 0 16px rgba(255,120,160,.7); opacity:0; transition:all .18s ease; pointer-events:none;}
+  .door.top .topTag{opacity:1; transform:translateX(-50%) translateY(0);}
+  .doorLabel{display:flex; align-items:baseline; gap:6px;}
+  .doorLabel b{font-family:var(--serif); font-size:18px; letter-spacing:4px; color:var(--c); text-shadow:0 0 12px rgba(var(--rgb),.5);}
+  .doorLabel span{font-size:9px; letter-spacing:2px; color:var(--dim2);}
+  .meter{display:flex; align-items:center; gap:7px; width:clamp(128px, 12.6vw, 196px);}
+  .meterTrack{flex:1; height:8px; border-radius:99px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.06); overflow:hidden;}
+  .meterFill{height:100%; width:25%; border-radius:99px; background:linear-gradient(90deg, rgba(var(--rgb),.45), var(--c)); box-shadow:0 0 12px rgba(var(--rgb),.6);}
+  .door.hot .meterFill{background:linear-gradient(90deg,#ff99b0,#ff3d6e); box-shadow:0 0 16px rgba(255,61,110,.9);}
+  .meterNum{font-size:11.5px; color:#b9c0e8; width:34px; text-align:right; font-variant-numeric:tabular-nums;}
+  .door.hot .meterNum{color:#ff9ab4;}
+  #playArea.choosing .doorBody{cursor:pointer;}
+  #playArea.choosing .door:not(.sealed) .doorBody{animation:beckon 1s ease-in-out infinite alternate;}
+  @keyframes beckon{from{box-shadow:0 0 26px rgba(var(--rgb),.22)} to{box-shadow:0 0 46px rgba(var(--rgb),.55)}}
+
+  #chipRow{display:flex; gap:10px; height:32px; align-items:center;}
+  .chip{font-size:12.5px; color:var(--dim); padding:4px 12px; border-radius:99px; border:1px solid var(--line); background:rgba(255,255,255,.035); letter-spacing:.2px;
+        opacity:0; transition:opacity .2s ease;}
+  .chip.show{opacity:1;}
+  .chip b{color:#ffe2a6; font-weight:700; margin-left:4px; letter-spacing:1px;}
+  .chip#runeChip b{color:#ffd166;}
+  .chip.done b{color:#8ef0b0;}
+  #legend{font-size:11px; color:var(--dim2); letter-spacing:.2px; margin-left:6px;}
+
+  #talkZone{flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:5px; padding:2px 0 4px; height:74px;}
+  #talkLabel{font-size:11px; letter-spacing:2px; color:var(--dim2);}
+  #talkLabel em{font-style:normal; opacity:.7; letter-spacing:.5px;}
+  #talks{display:flex; gap:10px; justify-content:center; flex-wrap:wrap;}
+  .talkBtn{border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05); color:#dfe3ff; padding:8px 16px; border-radius:99px;
+           font-size:13.5px; font-family:var(--sans); cursor:pointer; transition:all .15s ease; letter-spacing:-.1px;}
+  .talkBtn:hover:not(:disabled){background:rgba(110,231,255,.15); border-color:rgba(110,231,255,.65); color:#fff; transform:translateY(-1px);}
+  .talkBtn:disabled{opacity:.28; cursor:default;}
+  .talkBtn.used{border-color:rgba(255,209,102,.7); color:#ffe9b0; opacity:.85;}
+
+  /* ============ OVERLAYS ============ */
+  .hidden{display:none !important;}
+  #whisper{position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center; pointer-events:none;
+           background:radial-gradient(600px 340px at 50% 52%, rgba(4,5,16,.78) 0%, rgba(4,5,16,.55) 55%, rgba(4,5,16,.30) 100%);}
+  .whisperCard{--c:#ffd166; --rgb:255,209,102; --c2:#ffd166; position:relative; text-align:center; padding:24px 60px 22px; border-radius:22px;
+               background:radial-gradient(120% 120% at 50% 0%, rgba(var(--rgb),.20), rgba(10,10,30,.985) 62%);
+               border:1px solid rgba(var(--rgb),.55); box-shadow:0 0 70px rgba(var(--rgb),.35), inset 0 0 40px rgba(var(--rgb),.10);
+               animation:whisperIn .35s cubic-bezier(.2,1.4,.4,1);}
+  @keyframes whisperIn{0%{transform:scale(.86) translateY(10px); opacity:0} 100%{transform:scale(1) translateY(0); opacity:1}}
+  .wTop{font-size:12px; letter-spacing:4px; color:#c7cef5; margin-bottom:4px;}
+  .wDoor{display:flex; align-items:center; justify-content:center; gap:16px;}
+  .wGlyph{width:58px; height:58px; color:var(--c); filter:drop-shadow(0 0 18px rgba(var(--rgb),.9));}
+  .wGlyph svg{width:100%; height:100%;}
+  .wName{font-family:var(--serif); font-size:64px; font-weight:700; letter-spacing:12px; color:var(--c); text-shadow:0 0 30px rgba(var(--rgb),.8); padding-left:12px;}
+  .wSub{font-size:13px; color:var(--dim); letter-spacing:2px; margin-top:2px;}
+
+  #announce{position:fixed; z-index:31; left:50%; top:calc(66px + clamp(150px, 21vh, 205px) + 2px); transform:translate(-50%, -6px); pointer-events:none;
+            min-width:min(760px, 86vw); max-width:min(900px, 92vw); padding:8px 24px 10px; border-radius:16px; text-align:center; opacity:0; transition:opacity .2s ease, transform .2s ease;
+            border:1px solid rgba(255,255,255,.16); background:rgba(8,10,26,.86); backdrop-filter:blur(8px); box-shadow:0 10px 40px rgba(0,0,0,.5);}
+  #announce.show{opacity:1; transform:translate(-50%, 0);}
+  #announce .annTop{font-size:10.5px; letter-spacing:4px; color:var(--dim); line-height:1.3;}
+  #announce .annMain{font-family:var(--serif); font-size:23px; font-weight:700; letter-spacing:1px; margin-top:0; line-height:1.3;}
+  #announce .annSub{font-size:12px; color:var(--dim); margin-top:1px; letter-spacing:.2px; line-height:1.4;}
+  #announce.good{border-color:rgba(255,209,102,.55); box-shadow:0 0 50px rgba(255,209,102,.25);}
+  #announce.good .annMain{color:#ffe2a6;}
+  #announce.bad{border-color:rgba(255,77,109,.55); box-shadow:0 0 50px rgba(255,77,109,.28);}
+  #announce.bad .annMain{color:#ff9ab4;}
+  #announce.info .annMain{color:#cfe6ff;}
+
+  #stamp{position:fixed; inset:0; z-index:32; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; text-align:center; padding-top:12vh;}
+  #stamp .stampText{font-family:var(--serif); font-weight:700; font-size:clamp(58px, 7.2vw, 110px); letter-spacing:6px; line-height:1;
+                    animation:stampIn .38s cubic-bezier(.15,1.6,.35,1);}
+  #stamp .stampSub{font-size:14.5px; color:#dfe4ff; margin-top:14px; letter-spacing:1px; text-shadow:0 2px 10px rgba(0,0,0,.8);}
+  #stamp.good .stampText{color:#ffe08a; text-shadow:0 0 40px rgba(255,209,102,.85), 0 0 90px rgba(255,150,60,.55);}
+  #stamp.bad .stampText{color:#ff6b8a; text-shadow:0 0 40px rgba(255,77,109,.85), 0 0 90px rgba(255,40,90,.5);}
+  #stamp.info .stampText{color:#cfe6ff; text-shadow:0 0 40px rgba(110,231,255,.8);}
+  @keyframes stampIn{0%{transform:scale(1.9); opacity:0; letter-spacing:26px} 100%{transform:scale(1); opacity:1; letter-spacing:6px}}
+
+  .screen{position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:26px;
+          background:radial-gradient(900px 600px at 50% 20%, rgba(40,32,110,.72) 0%, rgba(5,6,18,.93) 62%, rgba(3,4,10,.97) 100%); backdrop-filter:blur(9px); overflow-y:auto;}
+  .screenInner{width:min(1080px, 94vw); text-align:center; padding:8px 0;}
+  .kicker{font-size:12px; letter-spacing:2.4px; color:var(--dim);}
+  .kicker b{color:var(--cyan);}
+  .title{font-family:var(--serif); font-weight:700; font-size:clamp(84px, 10vw, 148px); letter-spacing:.12em; line-height:1.02; margin-top:10px; padding-left:.12em;
+         background:linear-gradient(180deg,#fff6df 0%, #ffd166 38%, #ff9ad5 72%, #8fdcff 100%); -webkit-background-clip:text; background-clip:text; color:transparent;
+         filter:drop-shadow(0 0 44px rgba(255,200,120,.35)) drop-shadow(0 0 90px rgba(120,110,255,.35));}
+  .titleEn{font-size:13px; letter-spacing:8px; color:#8f97c8; margin-top:2px;}
+  .tagline{font-size:17.5px; line-height:1.62; color:#dfe4ff; margin-top:16px; word-break:keep-all;}
+  .tagline b{color:#9fe3ff;}
+  .howto{display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; margin:22px auto 0; width:min(980px, 92vw); text-align:left;}
+  .how{padding:14px 16px 15px; border-radius:16px; background:rgba(255,255,255,.04); border:1px solid var(--line); font-size:13.5px; line-height:1.6; color:#c3c9ee;}
+  .how span{display:inline-block; font-family:var(--serif); font-size:17px; font-weight:700; color:#ffd166; margin-bottom:4px; letter-spacing:2px;}
+  .how b{color:#f2f4ff; display:block; font-size:14.5px; margin-bottom:2px;}
+  .titleBtns{display:flex; justify-content:center; gap:12px; margin-top:22px; flex-wrap:wrap;}
+  .btn{font-family:var(--sans); cursor:pointer; border-radius:99px; font-size:15px; letter-spacing:.2px; transition:all .16s ease; padding:13px 26px;}
+  .btn.primary{font-weight:700; color:#1b1206; background:linear-gradient(90deg,#ffe08a,#ffbe5c 50%,#ff9ad5); border:none; box-shadow:0 0 34px rgba(255,190,92,.45), inset 0 -2px 0 rgba(0,0,0,.15); font-size:16.5px; padding:14px 34px;}
+  .btn.primary:hover{transform:translateY(-2px); box-shadow:0 0 46px rgba(255,190,92,.7);}
+  .btn.primary span{font-size:11px; opacity:.62; margin-left:6px; letter-spacing:1px;}
+  .btn.ghost{color:#cfd5f5; background:rgba(255,255,255,.045); border:1px solid var(--line);}
+  .btn.ghost:hover{background:rgba(110,231,255,.13); border-color:rgba(110,231,255,.5); color:#fff;}
+  .titleFoot{margin-top:16px; font-size:12.5px; color:var(--dim2); letter-spacing:.3px;}
+  .titleFoot b{color:var(--dim);}
+  .titleFoot .linklike{background:none; border:none; color:#9fd8ff; cursor:pointer; font-size:12.5px; text-decoration:underline; text-underline-offset:3px; font-family:var(--sans);}
+
+  /* end screen */
+  #endScreen .screenInner{width:min(860px, 94vw);}
+  #endTitle{font-family:var(--serif); font-size:clamp(44px, 5vw, 76px); font-weight:700; letter-spacing:.06em; margin-top:10px; line-height:1.1;}
+  #endScreen.win #endTitle{color:#ffe08a; text-shadow:0 0 46px rgba(255,209,102,.65);}
+  #endScreen.lose #endTitle{color:#ff7f9c; text-shadow:0 0 46px rgba(255,77,109,.55);}
+  .endScore{font-family:var(--serif); font-size:44px; font-weight:700; margin-top:6px; letter-spacing:3px;}
+  .endScore #endScoreMe{color:#ffe2a6;} .endScore #endScoreAI{color:#a9dbff;} .endScore i{font-style:normal; color:var(--dim2); margin:0 10px; font-size:30px;}
+  #endSub{font-size:14px; color:var(--dim); margin-top:4px;}
+  .learnBox{width:min(760px, 92vw); margin:16px auto 0; text-align:left; border-radius:18px; border:1px solid rgba(110,231,255,.25); background:rgba(10,16,40,.72); padding:14px 18px 12px;}
+  .learnHead{font-size:13px; letter-spacing:1px; color:#bfe9ff; display:flex; justify-content:space-between; align-items:center; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,.07);}
+  .learnHead span{color:var(--dim2); font-size:12px; letter-spacing:.5px;}
+  .learnRow{display:grid; grid-template-columns:150px 92px 1fr; align-items:center; gap:10px; padding:7px 0; border-bottom:1px dashed rgba(255,255,255,.06); font-size:13px;}
+  .learnRow:last-child{border-bottom:none;}
+  .lrName{color:#e8ecff; letter-spacing:.3px;}
+  .lrName em{font-style:normal; display:block; font-size:10.5px; color:var(--dim2); letter-spacing:1px;}
+  .lrVal{font-variant-numeric:tabular-nums; color:var(--dim); font-size:12.5px; text-align:right;}
+  .lrVal.up{color:#ffd166;} .lrVal.down{color:#7fe1ff;}
+  .lrDesc{color:#c9cff2; font-size:12.8px;}
+
+  /* LLM modal */
+  #llmModal .llmCard{width:min(560px, 92vw); text-align:left; border-radius:20px; border:1px solid rgba(110,231,255,.3); background:#0a0f26; padding:22px 24px; box-shadow:0 20px 70px rgba(0,0,0,.6);}
+  #llmModal h3{font-family:var(--serif); font-size:22px; letter-spacing:1px; margin-bottom:8px;}
+  #llmModal p{font-size:12.5px; color:var(--dim); line-height:1.6; margin-bottom:12px;}
+  #llmModal label{display:block; font-size:12px; color:var(--dim); margin-bottom:8px;}
+  #llmModal input{display:block; width:100%; margin-top:4px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:rgba(255,255,255,.05); color:#eef0ff; font-size:13.5px; font-family:var(--sans);}
+  #llmModal .llmBtns{display:flex; gap:10px; margin-top:14px; justify-content:flex-end;}
+
+  @media (max-width: 1160px){
+    .bubble{max-width:320px; min-width:220px; font-size:14px;}
+    #eye{width:340px; height:150px;}
+    .howto{grid-template-columns:1fr; width:min(640px,92vw);}
+  }
+  @media (max-width: 900px){
+    #nunchiZone{flex-direction:column; height:auto; gap:2px;}
+    .bubble{margin-left:0; min-width:0; max-width:92vw;}
+    .bubble::before{display:none;}
+  }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="fx"></div>
+
+<div id="app">
+  <header id="hud">
+    <div class="hudLeft">
+      <div class="logo">모른 척<small>MOLUN-CHUK</small></div>
+      <div class="versus">너 vs <b>눈치</b> · 관찰하는 AI</div>
+    </div>
+    <div id="scoreBar">
+      <div class="sbSide me"><span class="lbl">나</span><div class="gems" id="gemsMe"></div></div>
+      <div class="scoreNums"><span id="numMe">0</span><i>:</i><span id="numAI">0</span></div>
+      <div class="sbSide ai"><div class="gems" id="gemsAI"></div><span class="lbl">눈치</span></div>
+      <div class="roundTag">ROUND <b id="roundNum">1</b><span style="opacity:.5"> / 5</span></div>
+    </div>
+    <div class="hudRight">
+      <span class="learnTag" id="learnTagHud">눈치 학습 0판</span>
+      <button class="iconBtn" id="btnSound" title="소리 켜기/끄기 (M)">🔊</button>
+    </div>
+  </header>
+
+  <main id="board">
+    <section id="nunchiZone">
+      <div class="eyeCol">
+        <div class="eyeName"><b>눈 치</b><span id="eyeLv">관찰 Lv.1 · 확신 25%</span></div>
+        <canvas id="eye" width="430" height="186"></canvas>
+      </div>
+      <div class="bubble" id="bubble"><span id="bubbleText"></span></div>
+    </section>
+
+    <section id="playArea">
+      <div id="phaseBar">
+        <div id="phaseLabel">관찰</div>
+        <div id="timerTrack"><div id="timerFill"></div></div>
+        <div id="timerText">6.5s</div>
+      </div>
+      <div id="doors"></div>
+      <div id="chipRow">
+        <div class="chip" id="myChip">내 보물 <b id="myChipDoor">—</b></div>
+        <div class="chip" id="runeChip">열쇠 룬 <b id="runeCount">0 / 3</b></div>
+        <span id="legend">막대 = 눈치의 의심도 · 보물 문의 막대가 낮아야 유리</span>
+      </div>
+    </section>
+
+    <section id="talkZone">
+      <div id="talkLabel">눈치에게 한마디 <em>· 선택, 판당 한 번</em></div>
+      <div id="talks"></div>
+    </section>
+  </main>
+</div>
+
+<!-- whisper card -->
+<div id="whisper" class="hidden">
+  <div class="whisperCard" id="whisperCard">
+    <div class="wTop">이 번 판 · 숨 길 문</div>
+    <div class="wDoor"><div class="wGlyph" id="whisperGlyph"></div><div class="wName" id="whisperName">달</div></div>
+    <div class="wSub">눈치에게 들키지 마라 — 너만 안다</div>
+  </div>
+</div>
+
+<!-- seal / choose announce -->
+<div id="announce">
+  <div class="annTop" id="annTop">봉 인</div>
+  <div class="annMain" id="annMain"></div>
+  <div class="annSub" id="annSub"></div>
+</div>
+
+<!-- result stamp -->
+<div id="stamp" class="hidden">
+  <div class="stampText" id="stampText"></div>
+  <div class="stampSub" id="stampSub"></div>
+</div>
+
+<!-- title -->
+<div id="titleScreen" class="screen">
+  <div class="screenInner">
+    <div class="kicker">제3회 컴투스 글로벌 게임개발 공모전 <b>컴:온</b> · AI 게임 부문 출품 프로토타입</div>
+    <h1 class="title">모른 척</h1>
+    <div class="titleEn">MOLUN-CHUK · DON'T LET IT SHOW</div>
+    <p class="tagline">눈치왕 AI <b>‘눈치’</b>에게 보물 문을 들키지 마라.<br>네 커서의 머문 시간, 첫 시선, 마지막 시선, 회피, 그리고 말까지 — 전부 읽힌다.</p>
+    <div class="howto">
+      <div class="how"><span>01</span><b>숨길 문을 확인</b>매 판 네가 열어야 할 ‘보물 문’ 하나가 무작위로 정해진다. 너만 안다.</div>
+      <div class="how"><span>02</span><b>룬을 모으며 커서를 숨겨라</b>6.5초 안에 ✦룬 3개를 모아야 문이 열린다. 문 아래 막대는 눈치의 ‘의심도’ — 커서로 그 마음을 조종해라.</div>
+      <div class="how"><span>03</span><b>봉인을 피하면 승리</b>관찰이 끝나면 눈치가 보물 문을 봉인한다. 빗나가면 보물 문을 클릭해 연다. <b>3점 먼저!</b></div>
+    </div>
+    <div class="titleBtns">
+      <button id="btnStart" class="btn primary">시작하기 <span>ENTER</span></button>
+      <button id="btnReset" class="btn ghost">눈치의 기억 지우기</button>
+      <button id="btnLLM" class="btn ghost">LLM 대사 연동 (선택)</button>
+    </div>
+    <div class="titleFoot">
+      <span id="learnNote">눈치의 학습 기록: 0판</span> · 마우스로 플레이 (PC 권장) · <span id="soundState">소리 켜짐</span>
+    </div>
+  </div>
+</div>
+
+<!-- end screen -->
+<div id="endScreen" class="screen hidden">
+  <div class="screenInner">
+    <div class="kicker">MATCH OVER</div>
+    <h2 id="endTitle">눈치를 속였다!</h2>
+    <div class="endScore"><span id="endScoreMe">3</span><i>:</i><span id="endScoreAI">1</span></div>
+    <div id="endSub"></div>
+    <div class="learnBox">
+      <div class="learnHead">👁 눈치가 너에 대해 배운 것 <span id="learnRounds">총 0판 학습</span></div>
+      <div id="learnList"></div>
+    </div>
+    <div class="titleBtns">
+      <button id="btnAgain" class="btn primary">한 판 더 — 더 똑똑해진 눈치</button>
+      <button id="btnReset2" class="btn ghost">눈치의 기억 지우기</button>
+      <button id="btnTitle" class="btn ghost">타이틀로</button>
+    </div>
+  </div>
+</div>
+
+<!-- LLM modal -->
+<div id="llmModal" class="screen hidden">
+  <div class="llmCard">
+    <h3>눈치의 대사에 LLM 사용 <span style="font-size:12px;color:#6f77a6">(선택)</span></h3>
+    <p>켜지 않아도 게임의 모든 AI 판단·대사는 브라우저 안에서 100% 동작합니다(외부 API 불필요). 이 설정은 ‘눈치’의 말투만 외부 LLM으로 생성하고 싶을 때 쓰는 선택 기능입니다. 입력한 키는 이 탭(세션)에만 보관되고 서버로 보내지 않습니다.</p>
+    <label>엔드포인트 (OpenAI 호환 chat/completions)<input id="llmEndpoint" value="https://api.openai.com/v1/chat/completions"></label>
+    <label>모델<input id="llmModel" value="gpt-4o-mini"></label>
+    <label>API Key<input id="llmKey" type="password" placeholder="sk-…"></label>
+    <div class="llmBtns">
+      <button id="llmOff" class="btn ghost">끄기</button>
+      <button id="llmClose" class="btn ghost">닫기</button>
+      <button id="llmSave" class="btn primary" style="padding:11px 22px;font-size:14.5px">켜기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════════════════════════════
+   모른 척 (MOLUN-CHUK) — AI 게임 부문 프로토타입
+   · 게임 내 AI '눈치'는 브라우저 안에서 실시간 특징 추출 + 온라인 학습(softmax 회귀)
+   · 외부 API 키 없이 100% 동작. 대사만 선택적으로 LLM 연동 가능(기본 꺼짐).
+   ════════════════════════════════════════════════════════════════════ */
+
+const $ = (s, el=document) => el.querySelector(s);
+
+/* ─────────────── 도어 정의 ─────────────── */
+const DOORS = [
+  {name:'해', en:'SUN',   c:'#ffb648', c2:'#ff7a1a', rgb:'255,182,72'},
+  {name:'달', en:'MOON',  c:'#9cc4ff', c2:'#4d7dfb', rgb:'156,196,255'},
+  {name:'별', en:'STAR',  c:'#c9a8ff', c2:'#8b5cf6', rgb:'201,168,255'},
+  {name:'불', en:'FLAME', c:'#ff8776', c2:'#ef4444', rgb:'255,135,118'},
+];
+const N = 4;
+
+function starPts(cx=50, cy=52, R=36, r=15, n=5){
+  const p=[];
+  for(let k=0;k<n*2;k++){
+    const a=-Math.PI/2 + k*Math.PI/n, rr=(k%2)?r:R;
+    p.push((cx+rr*Math.cos(a)).toFixed(1)+','+(cy+rr*Math.sin(a)).toFixed(1));
+  }
+  return p.join(' ');
+}
+const GLYPH = [
+  // 해
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.5" stroke-linecap="round">'+
+  '<circle cx="50" cy="50" r="16.5" fill="currentColor" stroke="none"/>'+
+  '<line x1="50" y1="9" x2="50" y2="21"/><line x1="50" y1="79" x2="50" y2="91"/>'+
+  '<line x1="9" y1="50" x2="21" y2="50"/><line x1="79" y1="50" x2="91" y2="50"/>'+
+  '<line x1="21" y1="21" x2="29.5" y2="29.5"/><line x1="70.5" y1="70.5" x2="79" y2="79"/>'+
+  '<line x1="21" y1="79" x2="29.5" y2="70.5"/><line x1="70.5" y1="29.5" x2="79" y2="21"/></g></svg>',
+  // 달
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M63 13a37 37 0 1 0 0 74 29 29 0 1 1 0-74z" fill="currentColor"/></svg>',
+  // 별
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="'+starPts()+'" fill="currentColor"/></svg>',
+  // 불
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 8c7 18 26 30 23 52-2 18-12 31-23 31s-21-13-23-31c-3-22 16-34 23-52z" fill="currentColor"/>'+
+  '<path d="M50 47c4 9 10 16 7 26-2 8-5 12-7 12s-5-4-7-12c-3-10 3-17 7-26z" fill="rgba(255,255,255,.55)"/></svg>',
+];
+
+/* ─────────────── AI 코어: 특징 5종 + 온라인 학습 ─────────────── */
+const FEAT_KEYS = ['dwell','first','last','avoid','talk'];
+const FEAT_KO  = ['집착(머문 시간)','첫 시선','마지막 시선','회피(안 본 문)','말(한마디)'];
+const PRIOR = [2.2, 0.9, 1.25, -0.55, 0.45];   // 일반적인 플레이어에 대한 사전 지식
+const LR = 0.85, DECAY = 0.07, WMIN = -4, WMAX = 4;
+let W = PRIOR.slice();
+let LEARN_ROUNDS = 0;
+const LS_KEY = 'molunchuk.nunchi.v1';
+
+function loadLearn(){
+  try{
+    const d = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if(d && Array.isArray(d.w) && d.w.length === 5){
+      W = d.w.map(v => Math.max(WMIN, Math.min(WMAX, Number(v) || 0)));
+      LEARN_ROUNDS = d.rounds | 0;
+    }
+  }catch(e){}
+}
+function saveLearn(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify({w: W.map(v=>+v.toFixed(4)), rounds: LEARN_ROUNDS, t: Date.now()})); }catch(e){}
+}
+function resetLearn(){ W = PRIOR.slice(); LEARN_ROUNDS = 0; saveLearn(); refreshLearnUI(); }
+
+function probsFrom(f, w){
+  const s = f.map(fi => fi.reduce((a, v, k) => a + v*w[k], 0));
+  const m = Math.max(...s);
+  const e = s.map(v => Math.exp(v - m));
+  const z = e.reduce((a, b) => a + b, 0);
+  return e.map(v => v/z);
+}
+function argmax(arr){ let b=0; for(let i=1;i<arr.length;i++) if(arr[i]>arr[b]) b=i; return b; }
+
+/* 라운드 종료 후 실제 정답(y=보물 문)으로 가중치를 온라인 갱신 */
+function learnFrom(f, p, y){
+  for(let k=0;k<FEAT_KEYS.length;k++){
+    let g = 0;
+    for(let i=0;i<N;i++) g += (p[i] - (i===y?1:0)) * f[i][k];
+    W[k] = W[k] - LR*g - DECAY*(W[k] - PRIOR[k]);
+    W[k] = Math.max(WMIN, Math.min(WMAX, W[k]));
+  }
+  LEARN_ROUNDS++;
+  saveLearn();
+  refreshLearnUI();
+}
+
+/* ─────────────── 게임 상태 ─────────────── */
+const DUR = 6.5;          // 관찰 시간(초)
+const WIN_PTS = 3;        // 먼저 3점
+const PSEUDO = 0.28;      // dwell 스무딩 의사 카운트(초)
+const AVOID_T = 0.12;     // 이 시간 미만이면 '안 본 문'
+const RUNE_NEED = 3, RUNE_TTL = 1.75, RUNE_HOLD = 0.16;
+
+const G = {
+  phase:'title', seq:0,
+  round:1, pScore:0, aScore:0,
+  phaseStart:0, treasure:-1,
+  dwell:[0,0,0,0], firstDoor:-1, lastDoor:-1, curDoor:-1,
+  quip:null, quipUsed:false, quips:[],
+  runesGot:0, rune:null, runeHover:0, runeNextAt:0, runeLast:-1,
+  probs:[.25,.25,.25,.25], shown:[.25,.25,.25,.25],
+  finalF:null, finalP:null, guess:-1, outcome:null,
+  flags:{}, pendingSay:null, lastTop:-1, lastTopSay:0,
+  matchLog:[], ptrSeen:false, ptr:{x:0,y:0},
+  eyeBlinkUntil:0, eyeNextBlink:0,
+};
+const ptr = G.ptr;
+
+/* ─────────────── DOM 빌드 ─────────────── */
+const doorsEl = $('#doors');
+const doorEls = [];
+for(let i=0;i<N;i++){
+  const d = document.createElement('div');
+  d.className = 'door'; d.dataset.i = i;
+  d.innerHTML =
+    '<div class="topTag">👁 봉인 1순위</div>'+
+    '<div class="doorBody">'+
+      '<div class="glyphWrap">'+GLYPH[i]+'</div>'+
+      '<div class="rune">✦</div>'+
+      '<div class="sealOverlay"><div class="lockIcon">🔒</div><div class="lockStamp">봉인</div></div>'+
+    '</div>'+
+    '<div class="doorLabel"><b>'+DOORS[i].name+'</b><span>'+DOORS[i].en+'</span></div>'+
+    '<div class="meter"><div class="meterTrack"><div class="meterFill"></div></div><div class="meterNum">25%</div></div>';
+  doorsEl.appendChild(d);
+  doorEls.push({
+    root: d,
+    body: d.querySelector('.doorBody'),
+    fill: d.querySelector('.meterFill'),
+    num:  d.querySelector('.meterNum'),
+    rune: d.querySelector('.rune'),
+  });
+}
+const playArea = $('#playArea');
+const bubbleEl = $('#bubble'), bubbleText = $('#bubbleText');
+const timerFill = $('#timerFill'), timerText = $('#timerText'), phaseLabel = $('#phaseLabel');
+const whisperEl = $('#whisper'), whisperCard = $('#whisperCard'), whisperGlyph = $('#whisperGlyph'), whisperName = $('#whisperName');
+const announceEl = $('#announce'), annTop = $('#annTop'), annMain = $('#annMain'), annSub = $('#annSub');
+const stampEl = $('#stamp'), stampText = $('#stampText'), stampSub = $('#stampSub');
+const titleScreen = $('#titleScreen'), endScreen = $('#endScreen');
+const myChip = $('#myChip'), myChipDoor = $('#myChipDoor'), runeChip = $('#runeChip'), runeCount = $('#runeCount');
+const talksEl = $('#talks'), eyeLv = $('#eyeLv'), fx = $('#fx');
+const gemsMe = $('#gemsMe'), gemsAI = $('#gemsAI');
+for(let i=0;i<WIN_PTS;i++){
+  gemsMe.insertAdjacentHTML('beforeend','<span class="gem"></span>');
+  gemsAI.insertAdjacentHTML('beforeend','<span class="gem"></span>');
+}
+
+/* ─────────────── 유틸 ─────────────── */
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const rnd = n => Math.floor(Math.random()*n);
+const pick = a => a[rnd(a.length)];
+const DN = i => DOORS[i].name;
+const fmtW = v => (v>=0?'+':'−') + Math.abs(v).toFixed(2);
+
+/* ─────────────── 사운드 (WebAudio 합성, 파일 없음) ─────────────── */
+let AC = null, muted = false;
+try{ muted = localStorage.getItem('molunchuk.muted') === '1'; }catch(e){}
+function initAudio(){
+  if(!AC){ try{ AC = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){ AC=null; } }
+  if(AC && AC.state === 'suspended') AC.resume();
+}
+function tone(freq, dur=0.12, opt={}){
+  if(!AC || muted) return;
+  const {type='sine', gain=0.05, slide=null, delay=0} = opt;
+  const t0 = AC.currentTime + delay;
+  const o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(AC.destination);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+const SFX = {
+  hover(i){ tone(480 + i*80, 0.055, {type:'triangle', gain:0.022}); },
+  rune(){ tone(880,0.09,{type:'sine',gain:0.05}); tone(1320,0.15,{type:'sine',gain:0.04,delay:0.06}); },
+  quip(){ tone(340,0.08,{type:'square',gain:0.028}); },
+  tick(){ tone(1100,0.035,{type:'sine',gain:0.02}); },
+  seal(){ tone(120,0.55,{type:'sawtooth',gain:0.055,slide:42}); tone(240,0.4,{type:'sine',gain:0.045,slide:70,delay:0.02}); },
+  good(){ [523,659,784,1046].forEach((f,i)=>tone(f,0.2,{type:'triangle',gain:0.055,delay:i*0.07})); },
+  bad(){ [392,311,247].forEach((f,i)=>tone(f,0.24,{type:'sawtooth',gain:0.038,delay:i*0.095})); },
+  win(){ [523,659,784,1046,1318].forEach((f,i)=>tone(f,0.32,{type:'triangle',gain:0.065,delay:i*0.11})); },
+  lose(){ [330,262,196,147].forEach((f,i)=>tone(f,0.36,{type:'sawtooth',gain:0.045,delay:i*0.13})); },
+  ui(){ tone(660,0.06,{type:'triangle',gain:0.035}); },
+  burst(){ tone(1400,0.18,{type:'sine',gain:0.035,slide:2400}); },
+  whisper(){ tone(392,0.25,{type:'sine',gain:0.035}); tone(523,0.3,{type:'sine',gain:0.03,delay:0.08}); },
+};
+
+/* ─────────────── 말풍선(타자기) ─────────────── */
+let typeTimer = null, typeTok = 0, bubbleUntil = 0;
+function say(text, opt={}){
+  if(LLM.on && opt.llm && !opt._llm){
+    const want = opt.llm, base = opt;
+    llmLine(want, opt.ctx || {}).then(t => {
+      if(t) say(t, {...base, llm:null, _llm:true, force:true});
+      else  say(text, {...base, llm:null, _llm:true});
+    });
+    return;
+  }
+  const now = performance.now();
+  if(!opt.force && now < bubbleUntil){ G.pendingSay = {text, opt}; return; }
+  G.pendingSay = null;
+  typeTok++;
+  const tok = typeTok;
+  bubbleEl.classList.remove('pop'); void bubbleEl.offsetWidth; bubbleEl.classList.add('pop');
+  bubbleText.textContent = '';
+  clearInterval(typeTimer);
+  let i = 0;
+  typeTimer = setInterval(() => {
+    if(tok !== typeTok){ clearInterval(typeTimer); return; }
+    i += 2; bubbleText.textContent = text.slice(0, i);
+    if(i >= text.length) clearInterval(typeTimer);
+  }, 22);
+  bubbleUntil = now + 850 + text.length * 24;
+}
+function bubbleBusy(){ return performance.now() < bubbleUntil; }
+
+/* ─────────────── 선택형 LLM 대사 연동 (기본 꺼짐) ─────────────── */
+const LLM = { on:false, endpoint:'', model:'', key:'' };
+try{
+  const s = sessionStorage.getItem('molunchuk.llm');
+  if(s){ const d = JSON.parse(s); if(d && d.key){ Object.assign(LLM, d, {on:true}); } }
+}catch(e){}
+const LLM_STYLE = '너는 웹게임 「모른 척」의 AI 문지기 "눈치"다. 플레이어의 커서를 읽어 보물 문을 추측한다. '+
+  '말투: 차분하고 관찰력 있으며 살짝 도발적. 반말. 1~2문장, 60자 이내. 이모지 금지. 확정적인 사실만 말하고 게임 규칙에 없는 내용은 지어내지 마라.';
+async function llmLine(kind, ctx){
+  if(!LLM.on || !LLM.key) return null;
+  const payload = {
+    model: LLM.model || 'gpt-4o-mini',
+    max_tokens: 90, temperature: 0.9,
+    messages: [
+      {role:'system', content: LLM_STYLE},
+      {role:'user', content: '상황('+kind+'): ' + JSON.stringify(ctx) + '\n이 상황에서 눈치가 할 한마디만 출력해.'}
+    ]
+  };
+  try{
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), 3800);
+    const r = await fetch(LLM.endpoint || 'https://api.openai.com/v1/chat/completions', {
+      method:'POST', signal: ac.signal,
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+LLM.key},
+      body: JSON.stringify(payload)
+    });
+    clearTimeout(to);
+    if(!r.ok) return null;
+    const j = await r.json();
+    const t = j?.choices?.[0]?.message?.content;
+    return t ? String(t).trim().replace(/^["“]|["”]$/g,'').slice(0, 140) : null;
+  }catch(e){ return null; }
+}
+
+/* ─────────────── 특징 계산 ─────────────── */
+function computeFeatures(t){
+  const total = G.dwell.reduce((a,b)=>a+b, 0);
+  const f = [];
+  for(let i=0;i<N;i++){
+    const share = (G.dwell[i] + PSEUDO) / (total + N*PSEUDO);
+    const fd = share - 0.25;                              // 집착: 균등 대비 얼마나 더 머물렀나
+    const ff = G.firstDoor === i ? 1 : 0;                 // 첫 시선
+    const fl = G.lastDoor === i ? 1 : 0;                  // 마지막 시선
+    const fa = (t > 1.8 && G.dwell[i] < AVOID_T) ? 1 : 0; // 회피
+    const ft = (G.quip && G.quip.door === i) ? G.quip.sign : 0; // 말
+    f.push([fd, ff, fl, fa, ft]);
+  }
+  return f;
+}
+
+/* ─────────────── 라운드 진행 ─────────────── */
+function updateEyeLv(){
+  const c = $('#eyeLv'); if(!c) return;
+  const lv = '관찰 Lv.' + (1 + Math.floor(LEARN_ROUNDS/4));
+  const pct = Math.round(Math.max(...G.shown)*100);
+  let tail = ' · 확신 ' + pct + '%';
+  if(G.phase === 'title') tail = ' · 대기 중';
+  else if(G.phase === 'intro') tail = ' · 눈 감는 중…';
+  else if(G.phase === 'choose') tail = ' · 빗나감!';
+  else if(G.phase === 'resolve') tail = G.outcome === 'deceived' ? ' · 놓침' : (G.outcome === 'read' ? ' · 적중' : ' · 열쇠 미완성');
+  else if(G.phase === 'end') tail = ' · ' + LEARN_ROUNDS + '판 학습';
+  c.textContent = lv + tail;
+}
+function refreshLearnUI(){
+  const txt = '눈치의 학습 기록: ' + LEARN_ROUNDS + '판';
+  const a = $('#learnNote'); if(a) a.textContent = txt;
+  const b = $('#learnTagHud'); if(b) b.textContent = '눈치 학습 ' + LEARN_ROUNDS + '판';
+  updateEyeLv();
+}
+
+function pickTreasure(){
+  for(let k=0;k<20;k++){
+    const t = rnd(N);
+    const h = G.matchLog;
+    if(h.length>=2 && h[h.length-1].treasure===t && h[h.length-2].treasure===t) continue;
+    return t;
+  }
+  return rnd(N);
+}
+
+function setPhaseLabel(txt, color){
+  phaseLabel.textContent = txt;
+  phaseLabel.style.color = color || 'var(--dim)';
+}
+
+function resetDoorUI(){
+  doorEls.forEach(d => d.root.classList.remove('inside','sealed','opened','runeOn','top','hot','shake'));
+}
+function updateScore(){
+  $('#numMe').textContent = G.pScore;
+  $('#numAI').textContent = G.aScore;
+  $('#roundNum').textContent = Math.min(G.round, 5);
+  [...gemsMe.children].forEach((g,i)=>g.classList.toggle('on', i < G.pScore));
+  [...gemsAI.children].forEach((g,i)=>g.classList.toggle('on', i < G.aScore));
+}
+
+function buildQuips(){
+  // 매 라운드 ‘한마디’ 3개 — 문 이름이 들어간 말(±1) 2개 + 무해한 말 1개
+  const d1 = rnd(N); let d2 = rnd(N); if(d2 === d1) d2 = (d1+1)%N;
+  const list = [
+    {door: d1, sign: +1, text: `'${DN(d1)}' 문이 내 보물이야.`},
+    {door: d2, sign: -1, text: `난 '${DN(d2)}' 문은 절대 안 열어.`},
+    {door: -1, sign: 0,  text: `아무 문이나 열어봐.`},
+  ];
+  // 순서 섞기
+  for(let i=list.length-1;i>0;i--){ const j=rnd(i+1); [list[i],list[j]]=[list[j],list[i]]; }
+  G.quips = list;
+  talksEl.innerHTML = '';
+  list.forEach((q, idx) => {
+    const b = document.createElement('button');
+    b.className = 'talkBtn'; b.dataset.idx = idx; b.textContent = '“' + q.text + '”';
+    b.addEventListener('click', () => useQuip(idx));
+    talksEl.appendChild(b);
+  });
+}
+function setTalksEnabled(on){
+  [...talksEl.children].forEach(b => { b.disabled = !on; });
+}
+function useQuip(idx){
+  if(G.phase !== 'observe' || G.quipUsed) return;
+  const q = G.quips[idx];
+  G.quipUsed = true; G.quip = {door:q.door, sign:q.sign}; G.quips = q;
+  [...talksEl.children].forEach((b,i) => { b.disabled = true; if(i===idx) b.classList.add('used'); });
+  SFX.quip();
+  // AI 반응
+  let line;
+  if(q.door < 0){
+    line = pick(['그 말은 아무 도움도 안 돼.', '아무 문이나? …너 지금 엄청 계산 중이지.', '흥, 말로 속이려면 좀 더 그럴듯해야지.']);
+  } else if(W[4] > 0.15 && q.sign > 0){
+    line = `'${DN(q.door)}' 문이 보물이라고? …그 말, 곧이들어 볼까.`;
+  } else if(W[4] > 0.15 && q.sign < 0){
+    line = `'${DN(q.door)}' 문은 안 연다고? …일부러 그러는 건 아니겠지.`;
+  } else if(W[4] < -0.15 && q.sign > 0){
+    line = `또 거짓말이지. 네 말은 이제 반대로 듣는다 — '${DN(q.door)}' 문은 아니라는 거네.`;
+  } else if(W[4] < -0.15 && q.sign < 0){
+    line = `네 말은 뒤집어 들어. '${DN(q.door)}' 문을 노린다는 뜻이겠네.`;
+  } else {
+    line = pick(['그래, 기억해 둘게.', '말보다 커서를 더 믿어.', '…그 말, 단서로 적어둔다.']);
+  }
+  say(line, {force:true, llm:'talk', ctx:{player_said:q.text, door:q.door<0?null:DN(q.door), learned_weight:Number(W[4].toFixed(2))}});
+}
+
+function showWhisper(){
+  const d = DOORS[G.treasure];
+  whisperCard.style.setProperty('--c', d.c);
+  whisperCard.style.setProperty('--rgb', d.rgb);
+  whisperCard.style.setProperty('--c2', d.c2);
+  whisperGlyph.innerHTML = GLYPH[G.treasure];
+  whisperName.textContent = d.name;
+  whisperEl.classList.remove('hidden');
+  // re-trigger animation
+  whisperCard.style.animation = 'none'; void whisperCard.offsetWidth; whisperCard.style.animation = '';
+  SFX.whisper();
+}
+function hideWhisper(){ whisperEl.classList.add('hidden'); }
+
+function beginRound(){
+  const seq = ++G.seq;
+  G.round = Math.min(G.round, 5);
+  G.treasure = pickTreasure();
+  G.dwell = [0,0,0,0]; G.firstDoor = -1; G.lastDoor = -1; G.curDoor = -1;
+  G.quip = null; G.quipUsed = false;
+  G.runesGot = 0; G.rune = null; G.runeHover = 0; G.runeLast = -1;
+  G.probs = [.25,.25,.25,.25]; G.shown = [.25,.25,.25,.25];
+  G.finalF = null; G.finalP = null; G.guess = -1; G.outcome = null;
+  G.flags = {}; G.pendingSay = null; G.lastTop = -1;
+  G.phase = 'intro'; G.phaseStart = performance.now();
+
+  resetDoorUI(); updateScore();
+  hideAnnounce(); hideStamp();
+  showWhisper();
+  updateChips();
+  buildQuips(); setTalksEnabled(false);
+  setPhaseLabel('속삭임', 'var(--gold)');
+  timerFill.style.width = '100%'; timerText.textContent = DUR.toFixed(1) + 's';
+  G.shown = [.25,.25,.25,.25]; renderMeters();
+
+  say(pick([
+    '잠깐 눈을 감을게. …농담이야. 네가 뭘 숨겼는지, 다 보고 있을 테니까.',
+    '이번 판도 시작하지. 커서, 조심해.',
+    '어디에 숨겼는지 맞혀볼까. 준비됐어?'
+  ]), {force:true, llm:'round_intro', ctx:{round:G.round, score:[G.pScore, G.aScore], learned_rounds:LEARN_ROUNDS}});
+
+  setTimeout(() => { if(G.seq === seq) enterObserve(); }, 1950);
+}
+
+function enterObserve(){
+  G.phase = 'observe'; G.phaseStart = performance.now();
+  G.runeNextAt = G.phaseStart + 260;
+  hideWhisper();
+  setPhaseLabel('관 찰', 'var(--cyan)');
+  setTalksEnabled(true);
+  updateChips();
+  playArea.style.cursor = 'crosshair';
+  say(pick([
+    '자, 시작하자. 룬 세 개를 모으면서 — 내 눈을 피해봐.',
+    '관찰 시작. 커서가 벌써 어딘가를 맴돌고 있네.',
+    '6.5초. 네 커서로 네 마음을 읽어줄게.'
+  ]), {force:true, llm:'observe_start', ctx:{treasure_hidden:true}});
+  G.flags.startLine = performance.now();
+}
+
+/* ─── 룬 (열쇠 조각) ─── */
+function spawnRune(now){
+  let d = rnd(N); let guard = 0;
+  while(d === G.runeLast && guard++ < 6) d = rnd(N);
+  G.runeLast = d; G.rune = {door:d, t0:now}; G.runeHover = 0;
+  doorEls[d].root.classList.add('runeOn');
+}
+function collectRune(now){
+  const d = G.rune.door;
+  doorEls[d].root.classList.remove('runeOn');
+  G.runesGot++; G.rune = null; G.runeNextAt = now + 360;
+  SFX.rune();
+  const r = doorEls[d].body.getBoundingClientRect();
+  burst(r.left + r.width/2, r.top + r.height*0.22, DOORS[d].c, 14);
+  updateChips();
+  if(G.runesGot < RUNE_NEED && !G.flags.runeLine && Math.random()<0.6){
+    G.flags.runeLine = true;
+    say(pick(['룬에 정신 팔린 사이… 커서는 어디로 갔지?','룬 하나. …손이 바쁘면 마음이 새어 나와.']), {llm:'rune'});
+  }
+}
+function updateRunes(now, dt){
+  if(G.runesGot >= RUNE_NEED || G.phase !== 'observe'){ return; }
+  if(G.rune){
+    const age = (now - G.rune.t0)/1000;
+    if(age > RUNE_TTL){
+      doorEls[G.rune.door].root.classList.remove('runeOn');
+      G.rune = null; G.runeNextAt = now + 170;
+    } else if(G.curDoor === G.rune.door){
+      G.runeHover += dt;
+      if(G.runeHover > RUNE_HOLD) collectRune(now);
+    } else {
+      G.runeHover = 0;
+    }
+  } else if(now >= G.runeNextAt){
+    spawnRune(now);
+  }
+}
+
+function updateChips(){
+  const show = (G.phase === 'observe' || G.phase === 'choose');
+  myChip.classList.toggle('show', show);
+  runeChip.classList.toggle('show', G.phase === 'observe');
+  if(G.treasure >= 0) myChipDoor.textContent = DN(G.treasure);
+  runeCount.textContent = G.runesGot + ' / ' + RUNE_NEED;
+  runeChip.classList.toggle('done', G.runesGot >= RUNE_NEED);
+}
+
+/* ─── 실시간 관찰 내레이션 ─── */
+function narrateObserve(t, now){
+  if(bubbleBusy()) return;
+  const said = G.flags;
+  // 오래 머문 문
+  for(let i=0;i<N;i++){
+    if(!said['dwell'+i] && G.dwell[i] >= 1.25){
+      said['dwell'+i] = true;
+      say(`'${DN(i)}' 문에 ${G.dwell[i].toFixed(1)}초째 머물러 있어. …거길 원해?`, {llm:'dwell', ctx:{door:DN(i), sec:+G.dwell[i].toFixed(1)}});
+      return;
+    }
+  }
+  // 안 본 문
+  if(t > 2.2){
+    for(let i=0;i<N;i++){
+      if(!said['avoid'+i] && G.dwell[i] < AVOID_T){
+        said['avoid'+i] = true;
+        say(pick([`'${DN(i)}' 문은 아직 한 번도 안 봤어. 일부러?`, `'${DN(i)}' 문은 아예 쳐다도 안 보네. …왜지?`]), {llm:'avoid', ctx:{door:DN(i)}});
+        return;
+      }
+    }
+  }
+  // 커서가 문 밖에 오래
+  if(t > 1.5 && !said.idle && G.curDoor < 0 && (now - (G.flags.lastDoorAt || 0)) > 1100){
+    said.idle = true;
+    say(pick(['커서를 숨겨도 소용없어. 없는 시간도 내가 세거든.', '어디 숨었어? 문 밖에 있는 시간도 단서야.']), {llm:'idle'});
+    return;
+  }
+  // 1순위 변화
+  const top = argmax(G.shown);
+  if(top !== G.lastTop){
+    G.lastTop = top;
+    if(G.shown[top] >= 0.5 && now - G.lastTopSay > 1500){
+      G.lastTopSay = now;
+      say(pick([`…지금 내 눈엔 '${DN(top)}' 문이 보여.`, `'${DN(top)}' 쪽으로 마음이 기울었나?`, `점점 '${DN(top)}' 문이 의심스러워지는걸.`]), {llm:'top_changed', ctx:{door:DN(top), p:+(G.shown[top]).toFixed(2)}});
+    }
+  }
+}
+
+/* ─── 봉인 ─── */
+function reasonsFor(guess, f){
+  const parts = [];
+  for(let k=0;k<FEAT_KEYS.length;k++){
+    const fv = f[guess][k], c = W[k]*fv;
+    if(c > 0.18 && Math.abs(fv) > 1e-6){
+      let label;
+      if(k===0) label = fv > 0 ? '오래 머문 문' : '덜 머문 문';
+      else if(k===1) label = '첫 시선';
+      else if(k===2) label = '마지막 시선';
+      else if(k===3) label = '한 번도 안 본 문';
+      else label = fv > 0 ? '“보물”이라고 한 말' : '“아니다”라고 한 말';
+      parts.push({k, label, c});
+    }
+  }
+  parts.sort((a,b)=>b.c-a.c);
+  return parts.slice(0,3);
+}
+
+function doSeal(){
+  const seq = G.seq;
+  const t = DUR;
+  const f = computeFeatures(t);
+  const p = probsFrom(f, W);
+  G.finalF = f; G.finalP = p; G.probs = p;
+  G.guess = argmax(p);
+  G.phase = 'seal'; G.phaseStart = performance.now();
+  playArea.style.cursor = 'default';
+  setTalksEnabled(false);
+  setPhaseLabel('봉 인', '#ff9ab4');
+  timerFill.style.width = '0%'; timerText.textContent = '0.0s';
+
+  // AI는 결과를 알기 전에 단서로 추론한다 → 가중치 학습은 결과 확정 후
+  const reasons = reasonsFor(G.guess, f);
+  const reasonTxt = reasons.length
+    ? '근거: ' + reasons.map(r => r.label + ' ' + fmtW(r.c)).join(' · ')
+    : '근거라 할 만한 단서가 없네. …찍는다.';
+
+  const conf = p[G.guess];
+  // 판정
+  if(G.runesGot < RUNE_NEED) G.outcome = 'lockout';
+  else if(G.guess === G.treasure) G.outcome = 'read';
+  else G.outcome = 'choose';
+
+  // 도어 표시: 봉인
+  doorEls.forEach((d,i) => { d.root.classList.remove('runeOn','inside','top','hot'); if(i===G.guess) d.root.classList.add('sealed'); });
+  SFX.seal();
+  const r = doorEls[G.guess].body.getBoundingClientRect();
+  burst(r.left + r.width/2, r.top + r.height/2, '#ff5d7d', 18);
+
+  showAnnounce('봉 인', `'${DN(G.guess)}' 문 — 확신 ${Math.round(conf*100)}%`, reasonTxt, 'bad');
+
+  // 말풍선
+  const line = `네 보물은 '${DN(G.guess)}' 문이야. ${reasonTxt}`;
+  say(line, {force:true, llm:'seal', ctx:{guessed:DN(G.guess), confidence:+conf.toFixed(2), reasons:reasons.map(r=>r.label), runes:G.runesGot}});
+
+  // 온라인 학습 (정답은 보물 문)
+  learnFrom(f, p, G.treasure);
+
+  setTimeout(() => { if(G.seq === seq) afterSeal(); }, 1550);
+}
+
+function afterSeal(){
+  if(G.outcome === 'choose'){
+    enterChoose();
+  } else {
+    resolveRound(G.outcome);
+  }
+}
+
+function enterChoose(){
+  G.phase = 'choose'; G.phaseStart = performance.now();
+  setPhaseLabel('열 기', 'var(--gold)');
+  playArea.classList.add('choosing');
+  updateChips();
+  showAnnounce('빗 나 갔 다', '모른 척 성공! 숨겨둔 문을 클릭해서 열어라', `눈치는 '${DN(G.guess)}' 문을 봉인했어. 네 보물은 '${DN(G.treasure)}' 문.`, 'good');
+  say(pick([
+    '…봉인이 빗나갔어? 흥, 1점 줄게.', '내가 틀렸다고? …좋아, 문을 열어봐.', '빗나갔네. 이번 한 번뿐이야.'
+  ]), {force:true, llm:'missed', ctx:{guessed:DN(G.guess)}});
+}
+
+function onChooseDoor(i){
+  if(G.phase !== 'choose') return;
+  if(i === G.treasure){
+    resolveRound('deceived');
+  } else {
+    const el = doorEls[i].root;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+    SFX.bad();
+    toastHint(`'${DN(i)}' 문은 빈 문이야. 네 보물은 '${DN(G.treasure)}' 문.`);
+  }
+}
+let hintTimer = null;
+function toastHint(txt){
+  say(txt, {force:true});
+}
+
+function resolveRound(outcome){
+  if(G.phase === 'resolve') return;
+  const seq = G.seq;
+  G.phase = 'resolve'; G.outcome = outcome; G.phaseStart = performance.now();
+  playArea.classList.remove('choosing');
+  setTalksEnabled(false);
+  hideWhisper();
+  hideAnnounce();
+  setPhaseLabel('결 과', outcome === 'deceived' ? 'var(--gold)' : '#ff9ab4');
+  myChip.classList.remove('show'); runeChip.classList.remove('show');
+
+  if(outcome === 'deceived'){
+    G.pScore++;
+    doorEls[G.treasure].root.classList.add('opened');
+    const r = doorEls[G.treasure].body.getBoundingClientRect();
+    burst(r.left + r.width/2, r.top + r.height/2, '#ffe08a', 26);
+    SFX.good();
+    showStamp('good', '모른 척 성공!', `눈치는 '${DN(G.guess)}' 문을 봉인했지만, 보물은 '${DN(G.treasure)}' 문. +1점`);
+    say(pick(['…흥. 이번엔 네가 이겼어.', '봐주는 건 이번까지야. 다음엔 다르게 읽어.', '제법 손이 빠르던데.']), {force:true});
+  } else if(outcome === 'read'){
+    G.aScore++;
+    SFX.bad();
+    showStamp('bad', '읽혔다!', `눈치가 '${DN(G.guess)}' 문을 정확히 봉인했다 — 확신 ${Math.round(G.finalP[G.guess]*100)}% · +1점`);
+    say(pick(['읽혔다. 네 커서는 정직하니까.', '봉인 완료. 다음 판도 같은 방법으로 찾아볼까.', '역시 거기였네.']), {force:true});
+  } else {
+    G.aScore++;
+    SFX.bad();
+    showStamp('info', '열쇠 미완성', `룬을 ${G.runesGot}/${RUNE_NEED}개만 모았다. 문을 열 준비가 안 됐어 — 눈치 +1점 (눈치의 예측: '${DN(G.guess)}' 문)`);
+    say(`룬도 다 못 모으고… 뭘 숨기고 있었던 거야? 이번 판은 내 거야.`, {force:true});
+  }
+  updateScore();
+
+  G.matchLog.push({round:G.round, treasure:G.treasure, guess:G.guess, outcome, p:+G.finalP[G.guess].toFixed(3), runes:G.runesGot});
+
+  setTimeout(() => { if(G.seq === seq) nextStep(); }, 2550);
+}
+
+function nextStep(){
+  if(G.pScore >= WIN_PTS || G.aScore >= WIN_PTS || G.round >= 5){
+    endMatch();
+  } else {
+    G.round++;
+    beginRound();
+  }
+}
+
+/* ─── 매치 종료 ─── */
+function describeWeight(k, w){
+  const z = Math.abs(w) < 0.35;
+  const up = w > 0;
+  let desc;
+  switch(k){
+    case 0: desc = z ? '머문 시간만으로는 별 판단을 안 해.' : (up ? '오래 머무는 문이 보물이라고 믿어.' : '오래 머무는 문은 오히려 미끼라고 배웠어.'); break;
+    case 1: desc = z ? '첫 시선은 안 믿어.' : (up ? '네 첫 시선이 닿은 문을 의심해.' : '첫 시선은 일부러 속이려는 거라고 배웠어.'); break;
+    case 2: desc = z ? '마지막 시선은 안 믿어.' : (up ? '마지막에 커서가 있던 문을 노려.' : '마지막에 커서가 가 있는 문은 미끼라고 배웠어.'); break;
+    case 3: desc = z ? '안 본 문은 그냥 관심 없는 문이라고 여겨.' : (up ? '네가 한 번도 안 보는 문이 수상하다고 느껴.' : '안 보는 문은 그냥 안 끌리는 문이라고 생각해.'); break;
+    default: desc = z ? '네 말은 반쯤만 믿어.' : (up ? '네 말은 대체로 곧이듣는 편이야.' : '네 말은 이제 다 뒤집어 들어.'); break;
+  }
+  return desc;
+}
+function renderLearnList(){
+  const box = $('#learnList');
+  box.innerHTML = '';
+  FEAT_KEYS.forEach((key, k) => {
+    const w = W[k];
+    const cls = w >= 0 ? 'up' : 'down';
+    const row = document.createElement('div');
+    row.className = 'learnRow';
+    row.innerHTML = '<div class="lrName">' + FEAT_KO[k] + '</div>' +
+      '<div class="lrVal ' + cls + '">' + fmtW(w) + '</div>' +
+      '<div class="lrDesc">' + describeWeight(k, w) + '</div>';
+    box.appendChild(row);
+  });
+  $('#learnRounds').textContent = '지금까지 총 ' + LEARN_ROUNDS + '판 학습';
+}
+
+function endMatch(){
+  G.phase = 'end';
+  const win = G.pScore > G.aScore;
+  const log = G.matchLog;
+  const dec = log.filter(x=>x.outcome==='deceived').length;
+  const read = log.filter(x=>x.outcome==='read').length;
+  const lock = log.filter(x=>x.outcome==='lockout').length;
+
+  endScreen.classList.remove('hidden','win','lose');
+  endScreen.classList.add(win ? 'win' : 'lose');
+  $('#endTitle').textContent = win ? '눈치를 속였다!' : '눈치에게 읽혔다';
+  $('#endScoreMe').textContent = G.pScore;
+  $('#endScoreAI').textContent = G.aScore;
+  $('#endSub').textContent = `총 ${log.length}라운드 · 속임 성공 ${dec} · 읽힘 ${read}` + (lock ? ` · 열쇠 미완성 ${lock}` : '') +
+    (win ? ' — 이번 판은 네 승리. 하지만 눈치는 계속 배운다.' : ' — 다음 판엔 더 잘 숨겨봐.');
+  renderLearnList();
+  refreshLearnUI();
+  (win ? SFX.win : SFX.lose)();
+  say(win ? '…제법인데. 네 습관은 다 기억해뒀어. 다음 판엔 다를 거야.' : '네 커서는 거짓말을 못 해. 다음엔 더 잘 숨겨봐.', {force:true});
+  hideAnnounce(); hideStamp();
+  $('#btnAgain').textContent = win ? '한 판 더 — 더 똑똑해진 눈치' : '한 판 더 — 복수전';
+}
+
+/* ─── 매치 시작 / 타이틀 ─── */
+function startMatch(){
+  initAudio();
+  G.pScore = 0; G.aScore = 0; G.round = 1; G.matchLog = [];
+  titleScreen.classList.add('hidden');
+  endScreen.classList.add('hidden');
+  hideStamp(); hideAnnounce();
+  updateScore();
+  beginRound();
+}
+function showTitle(){
+  G.phase = 'title'; G.seq++;
+  titleScreen.classList.remove('hidden');
+  endScreen.classList.add('hidden');
+  hideStamp(); hideAnnounce(); hideWhisper();
+  resetDoorUI(); setPhaseLabel('대기', 'var(--dim)');
+  timerFill.style.width = '100%'; timerText.textContent = DUR.toFixed(1) + 's';
+  G.shown = [.25,.25,.25,.25]; G.probs = [.25,.25,.25,.25]; renderMeters();
+  refreshLearnUI();
+  setTalksEnabled(false);
+}
+
+/* ─── 오버레이 헬퍼 ─── */
+function showAnnounce(top, main, sub, tone){
+  annTop.textContent = top; annMain.textContent = main; annSub.textContent = sub || '';
+  announceEl.className = 'show ' + (tone || 'info');
+}
+function hideAnnounce(){ announceEl.className = ''; }
+function showStamp(tone, text, sub){
+  stampEl.className = tone;
+  stampText.textContent = text; stampSub.textContent = sub || '';
+  const t = stampText; t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+}
+function hideStamp(){ stampEl.className = 'hidden'; }
+
+/* ─── 파티클 버스트 ─── */
+function burst(x, y, color, count=14){
+  for(let i=0;i<count;i++){
+    const s = document.createElement('span');
+    const a = Math.random()*Math.PI*2, dist = 40 + Math.random()*110, size = 3 + Math.random()*5;
+    s.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size}px;border-radius:50%;background:${color};box-shadow:0 0 10px ${color};pointer-events:none;transform:translate(-50%,-50%);`;
+    s.animate([
+      {transform:'translate(-50%,-50%) scale(1)', opacity:1},
+      {transform:`translate(calc(-50% + ${Math.cos(a)*dist}px), calc(-50% + ${Math.sin(a)*dist + 30}px)) scale(.2)`, opacity:0}
+    ], {duration: 520 + Math.random()*380, easing:'cubic-bezier(.15,.8,.3,1)', fill:'forwards'});
+    fx.appendChild(s);
+    setTimeout(() => s.remove(), 950);
+  }
+}
+
+/* ─── 포인터 ─── */
+window.addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; G.ptrSeen = true; }, {passive:true});
+window.addEventListener('pointerdown', (e) => {
+  if(G.phase === 'choose'){
+    const i = doorAt(e.clientX, e.clientY);
+    if(i >= 0) onChooseDoor(i);
+  }
+}, {passive:true});
+function doorAt(x, y){
+  for(let i=0;i<N;i++){
+    const r = doorEls[i].body.getBoundingClientRect();
+    if(x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i;
+  }
+  return -1;
+}
+function updatePointerDoor(){
+  const i = doorAt(ptr.x, ptr.y);
+  if(i !== G.curDoor){
+    G.curDoor = i;
+    if(i >= 0 && G.phase === 'observe') SFX.hover(i);
+    G.flags.lastDoorAt = performance.now();
+  }
+  doorEls.forEach((d, k) => d.root.classList.toggle('inside', k === i && (G.phase === 'observe' || G.phase === 'choose')));
+}
+
+/* ─── UI: 미터 렌더 ─── */
+function renderMeters(){
+  const top = argmax(G.shown);
+  const showTop = (G.phase === 'observe' || G.phase === 'seal') && G.shown[top] >= 0.32;
+  for(let i=0;i<N;i++){
+    const p = G.shown[i], pct = Math.round(p*100);
+    const d = doorEls[i];
+    d.fill.style.width = clamp(pct, 3, 100) + '%';
+    d.num.textContent = pct + '%';
+    d.root.classList.toggle('hot', G.shown[i] >= 0.5 && G.phase === 'observe');
+    d.root.classList.toggle('top', showTop && i === top);
+  }
+}
+
+/* ─── 캔버스: 배경 ─── */
+const bgCv = $('#bg'), bctx = bgCv.getContext('2d');
+let stars = [], motes = [];
+function initBg(){
+  bgCv.width = innerWidth; bgCv.height = innerHeight;
+  stars = []; motes = [];
+  const n = Math.round(innerWidth*innerHeight/9000);
+  for(let i=0;i<n;i++) stars.push({x:Math.random()*bgCv.width, y:Math.random()*bgCv.height, r:Math.random()*1.4+0.3, a:Math.random()*0.7+0.15, ph:Math.random()*6.28, sp:Math.random()*0.4+0.1});
+  for(let i=0;i<14;i++) motes.push({x:Math.random()*bgCv.width, y:Math.random()*bgCv.height, r:60+Math.random()*160, hue: 190+Math.random()*140, vx:(Math.random()-.5)*0.06, vy:(Math.random()-.5)*0.05});
+}
+function renderBg(now, dt){
+  const w = bgCv.width, h = bgCv.height, t = now*0.001;
+  bctx.clearRect(0,0,w,h);
+  // 모트(은은한 색 구름)
+  for(const m of motes){
+    m.x += m.vx; m.y += m.vy;
+    if(m.x < -m.r) m.x = w + m.r; if(m.x > w + m.r) m.x = -m.r;
+    if(m.y < -m.r) m.y = h + m.r; if(m.y > h + m.r) m.y = -m.r;
+    const g = bctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r);
+    g.addColorStop(0, `hsla(${m.hue},90%,62%,0.055)`);
+    g.addColorStop(1, 'hsla(0,0%,0%,0)');
+    bctx.fillStyle = g; bctx.fillRect(m.x-m.r, m.y-m.r, m.r*2, m.r*2);
+  }
+  // 별
+  for(const s of stars){
+    const tw = 0.6 + 0.4*Math.sin(t*s.sp*2 + s.ph);
+    bctx.globalAlpha = s.a * tw;
+    bctx.fillStyle = (s.r > 1.1) ? '#cfe4ff' : '#ffffff';
+    bctx.beginPath(); bctx.arc(s.x, s.y, s.r, 0, 6.283); bctx.fill();
+    if(s.r > 1.25){
+      bctx.globalAlpha = s.a * tw * 0.35;
+      bctx.fillRect(s.x - s.r*4, s.y - 0.4, s.r*8, 0.8);
+      bctx.fillRect(s.x - 0.4, s.y - s.r*4, 0.8, s.r*8);
+    }
+  }
+  bctx.globalAlpha = 1;
+}
+
+/* ─── 캔버스: 눈치의 눈 ─── */
+const eyeCv = $('#eye'), ectx = eyeCv.getContext('2d');
+const EW = 430, EH = 186;
+let eyeDpr = 1;
+function initEye(){
+  eyeDpr = Math.min(2, window.devicePixelRatio || 1);
+  eyeCv.width = Math.round(EW*eyeDpr); eyeCv.height = Math.round(EH*eyeDpr);
+}
+const smooth = k => { k = clamp(k,0,1); return k*k*(3-2*k); };
+
+function renderEye(now, dt){
+  const t = now*0.001;
+  ectx.setTransform(eyeDpr,0,0,eyeDpr,0,0);
+  ectx.clearRect(0,0,EW,EH);
+  const cx = EW/2, cy = EH/2 + 12, R = 176, Hmax = 76;
+
+  // 열림 정도
+  let open = 1;
+  if(G.phase === 'title') open = 0.74 + 0.02*Math.sin(t*1.3);
+  else if(G.phase === 'intro'){ open = 0.05 + 0.95*smooth((now - G.phaseStart)/1250); }
+  else if(G.phase === 'seal' || G.phase === 'choose') open = 1.06;
+  else if(G.phase === 'resolve') open = 0.92;
+  else if(G.phase === 'end') open = 0.7;
+
+  // 깜빡임
+  if(now > G.eyeNextBlink){ G.eyeBlinkUntil = now + 110; G.eyeNextBlink = now + 2300 + Math.random()*2600; }
+  if(now < G.eyeBlinkUntil) open *= 0.06;
+
+  // 확신 → 색조
+  const conf = Math.max(...G.shown);
+  let hue = 188 + 122*clamp((conf-0.25)/0.6, 0, 1);   // 청록 → 자홍
+  if(G.phase === 'choose') hue = 28;                   // 빗나감: 주황
+  if(G.phase === 'intro' || G.phase === 'title') hue = 205;
+
+  // 시선(커서 방향)
+  let dx = 0, dy = 0;
+  if(G.ptrSeen){
+    const r = eyeCv.getBoundingClientRect();
+    const ex = r.left + r.width/2, ey = r.top + r.height/2;
+    dx = clamp((ptr.x - ex)/560, -1, 1) * 46;
+    dy = clamp((ptr.y - ey)/420, -1, 1) * 20;
+  } else if(G.phase === 'title' || G.phase === 'end'){
+    dx = Math.sin(t*0.7)*22; dy = Math.cos(t*0.5)*6;
+  }
+
+  // 후광
+  const aura = ectx.createRadialGradient(cx, cy, 10, cx, cy, R*1.12);
+  aura.addColorStop(0, `hsla(${hue},100%,68%,0.20)`);
+  aura.addColorStop(0.55, `hsla(${hue},100%,60%,0.07)`);
+  aura.addColorStop(1, 'hsla(0,0%,0%,0)');
+  ectx.fillStyle = aura;
+  ectx.beginPath(); ectx.arc(cx, cy, R*1.12, 0, 6.283); ectx.fill();
+
+  const h = Hmax * Math.max(0.02, open);
+  // 눈 모양 경로
+  const eyePath = () => {
+    ectx.beginPath();
+    ectx.moveTo(cx-R, cy);
+    ectx.bezierCurveTo(cx-R*0.45, cy-h*1.58, cx+R*0.45, cy-h*1.58, cx+R, cy);
+    ectx.bezierCurveTo(cx+R*0.45, cy+h*1.58, cx-R*0.45, cy+h*1.58, cx-R, cy);
+    ectx.closePath();
+  };
+
+  if(open > 0.12){
+    ectx.save();
+    eyePath(); ectx.clip();
+    // 눈동자 바탕
+    const bgG = ectx.createLinearGradient(0, cy-Hmax, 0, cy+Hmax);
+    bgG.addColorStop(0, '#0b1030'); bgG.addColorStop(1, '#060818');
+    ectx.fillStyle = bgG; ectx.fillRect(cx-R, cy-Hmax*1.7, R*2, Hmax*3.4);
+
+    // 홍채
+    const ix = cx + dx, iy = cy + dy;
+    const ir = 60 + (1-clamp((conf-0.25)/0.6,0,1))*6 - (now < G.eyeBlinkUntil ? 0 : 0);
+    const irisG = ectx.createRadialGradient(ix, iy, 4, ix, iy, ir);
+    irisG.addColorStop(0, `hsl(${hue},100%,86%)`);
+    irisG.addColorStop(0.35, `hsl(${hue},96%,64%)`);
+    irisG.addColorStop(0.72, `hsl(${hue+18},86%,40%)`);
+    irisG.addColorStop(1, `hsl(${hue+30},80%,14%)`);
+    ectx.fillStyle = irisG;
+    ectx.beginPath(); ectx.arc(ix, iy, ir, 0, 6.283); ectx.fill();
+
+    // 홍채 결(방사형)
+    ectx.save();
+    ectx.translate(ix, iy); ectx.rotate(t*0.25);
+    ectx.strokeStyle = `hsla(${hue},100%,88%,0.28)`; ectx.lineWidth = 1.2;
+    for(let k=0;k<28;k++){
+      const a = k*Math.PI*2/28;
+      ectx.beginPath();
+      ectx.moveTo(Math.cos(a)*22, Math.sin(a)*22);
+      ectx.lineTo(Math.cos(a)*(ir-4), Math.sin(a)*(ir-4));
+      ectx.stroke();
+    }
+    ectx.restore();
+
+    // 링
+    ectx.strokeStyle = `hsla(${hue},100%,82%,0.55)`; ectx.lineWidth = 2;
+    ectx.beginPath(); ectx.arc(ix, iy, ir-9, 0, 6.283); ectx.stroke();
+    ectx.strokeStyle = `hsla(${hue},100%,92%,0.22)`; ectx.lineWidth = 1;
+    ectx.beginPath(); ectx.arc(ix, iy, ir-26, 0, 6.283); ectx.stroke();
+
+    // 동공 (확신할수록 수축)
+    const pr = 30 - 14*clamp((conf-0.25)/0.6, 0, 1);
+    ectx.fillStyle = '#03040b';
+    ectx.beginPath(); ectx.arc(ix, iy, pr, 0, 6.283); ectx.fill();
+    // 반사광
+    ectx.fillStyle = 'rgba(255,255,255,.85)';
+    ectx.beginPath(); ectx.arc(ix - ir*0.30, iy - ir*0.32, 6.5, 0, 6.283); ectx.fill();
+    ectx.fillStyle = 'rgba(255,255,255,.35)';
+    ectx.beginPath(); ectx.arc(ix + ir*0.28, iy + ir*0.30, 3, 0, 6.283); ectx.fill();
+
+    // 관찰 중 스캔 링
+    if(G.phase === 'observe'){
+      const rr = ir + 12 + ((t*30)%26);
+      ectx.strokeStyle = `hsla(${hue},100%,75%,${0.30*(1-((t*30)%26)/26)})`;
+      ectx.lineWidth = 2;
+      ectx.beginPath(); ectx.arc(ix, iy, rr, 0, 6.283); ectx.stroke();
+    }
+    ectx.restore();
+
+    // 눈꺼풀 테두리
+    ectx.save();
+    ectx.shadowColor = `hsl(${hue},100%,65%)`; ectx.shadowBlur = 22;
+    ectx.strokeStyle = `hsl(${hue},100%,72%)`; ectx.lineWidth = 3.5;
+    eyePath(); ectx.stroke();
+    ectx.shadowBlur = 0;
+    ectx.strokeStyle = `hsla(${hue},100%,90%,0.75)`; ectx.lineWidth = 1.2;
+    eyePath(); ectx.stroke();
+    ectx.restore();
+
+    // 속눈썹 포인트 (양 끝)
+    ectx.strokeStyle = `hsla(${hue},100%,80%,0.8)`; ectx.lineWidth = 2.4; ectx.lineCap = 'round';
+    ectx.beginPath(); ectx.moveTo(cx-R, cy); ectx.lineTo(cx-R-16, cy-10); ectx.stroke();
+    ectx.beginPath(); ectx.moveTo(cx+R, cy); ectx.lineTo(cx+R+16, cy-10); ectx.stroke();
+  } else {
+    // 감은 눈
+    ectx.strokeStyle = `hsla(${hue},70%,72%,0.85)`; ectx.lineWidth = 3.5; ectx.lineCap = 'round';
+    ectx.shadowColor = `hsl(${hue},100%,60%)`; ectx.shadowBlur = 14;
+    ectx.beginPath(); ectx.moveTo(cx-R, cy); ectx.quadraticCurveTo(cx, cy + 20, cx+R, cy); ectx.stroke();
+    ectx.shadowBlur = 0;
+  }
+
+  // 봉인 순간 플래시
+  if(G.phase === 'seal'){
+    const k = clamp((now - G.phaseStart)/380, 0, 1);
+    if(k < 1){
+      ectx.strokeStyle = `hsla(${hue},100%,88%,${0.8*(1-k)})`; ectx.lineWidth = 6*(1-k)+1;
+      ectx.beginPath(); ectx.arc(cx, cy, R*0.9 + k*90, 0, 6.283); ectx.stroke();
+    }
+  }
+}
+
+/* ─── 메인 루프 ─── */
+let lastTs = 0;
+function loop(ts){
+  const dt = lastTs ? Math.min(0.05, (ts - lastTs)/1000) : 0.016;
+  lastTs = ts;
+  const now = performance.now();
+
+  if(G.phase === 'observe'){
+    const t = (now - G.phaseStart)/1000;
+    updatePointerDoor();
+    if(G.curDoor >= 0){
+      G.dwell[G.curDoor] += dt;
+      if(G.firstDoor < 0) G.firstDoor = G.curDoor;
+      G.lastDoor = G.curDoor;
+    }
+    updateRunes(now, dt);
+    const f = computeFeatures(Math.min(t, DUR));
+    G.probs = probsFrom(f, W);
+    narrateObserve(Math.min(t, DUR), now);
+
+    const remain = Math.max(0, DUR - t);
+    timerFill.style.width = (remain/DUR*100) + '%';
+    timerText.textContent = remain.toFixed(1) + 's';
+    // 마지막 3초 카운트 틱
+    const secCeil = Math.ceil(remain);
+    if(remain < 3.05 && secCeil !== G.flags.lastTick && remain > 0.02){ G.flags.lastTick = secCeil; SFX.tick(); }
+
+    if(t >= DUR) doSeal();
+  } else if(G.phase === 'choose' || G.phase === 'seal'){
+    updatePointerDoor();
+  }
+
+  // 표시용 확률 스무딩
+  for(let i=0;i<N;i++) G.shown[i] += (G.probs[i] - G.shown[i]) * Math.min(1, dt*16);
+
+  // 대기 중이던 대사
+  if(G.pendingSay && now > bubbleUntil){
+    const p = G.pendingSay; G.pendingSay = null; say(p.text, p.opt);
+  }
+
+  renderMeters();
+  renderBg(now, dt);
+  renderEye(now, dt);
+  requestAnimationFrame(loop);
+}
+
+/* ─── UI: 눈치 이름표 ─── */
+setInterval(updateEyeLv, 250);
+
+/* ─── 버튼/키 핸들러 ─── */
+$('#btnStart').addEventListener('click', () => { SFX.ui(); startMatch(); });
+$('#btnReset').addEventListener('click', () => { SFX.ui(); resetLearn(); });
+$('#btnAgain').addEventListener('click', () => { SFX.ui(); startMatch(); });
+$('#btnReset2').addEventListener('click', () => { SFX.ui(); resetLearn(); renderLearnList(); });
+$('#btnTitle').addEventListener('click', () => { SFX.ui(); showTitle(); });
+$('#btnSound').addEventListener('click', toggleMute);
+function toggleMute(){
+  muted = !muted;
+  try{ localStorage.setItem('molunchuk.muted', muted ? '1':'0'); }catch(e){}
+  $('#btnSound').textContent = muted ? '🔇' : '🔊';
+  const s = $('#soundState'); if(s) s.textContent = muted ? '소리 꺼짐' : '소리 켜짐';
+  if(!muted){ initAudio(); SFX.ui(); }
+}
+if(muted){ $('#btnSound').textContent = '🔇'; $('#soundState') && ($('#soundState').textContent = '소리 꺼짐'); }
+window.addEventListener('keydown', (e) => {
+  if(e.key === 'Enter'){
+    if(!titleScreen.classList.contains('hidden')) { initAudio(); startMatch(); }
+    else if(!endScreen.classList.contains('hidden')){ initAudio(); startMatch(); }
+  }
+  if(e.key === 'm' || e.key === 'M') toggleMute();
+  if((e.key === '1' || e.key === '2' || e.key === '3' || e.key === '4') && G.phase === 'choose'){
+    onChooseDoor(Number(e.key) - 1);
+  }
+});
+
+/* LLM 모달 */
+$('#btnLLM').addEventListener('click', () => {
+  $('#llmEndpoint').value = LLM.endpoint || 'https://api.openai.com/v1/chat/completions';
+  $('#llmModel').value = LLM.model || 'gpt-4o-mini';
+  $('#llmModal').classList.remove('hidden');
+});
+$('#llmClose').addEventListener('click', () => $('#llmModal').classList.add('hidden'));
+$('#llmOff').addEventListener('click', () => { LLM.on = false; LLM.key=''; try{ sessionStorage.removeItem('molunchuk.llm'); }catch(e){} $('#llmModal').classList.add('hidden'); $('#btnLLM').textContent = 'LLM 대사 연동 (선택)'; });
+$('#llmSave').addEventListener('click', () => {
+  LLM.endpoint = $('#llmEndpoint').value.trim();
+  LLM.model = $('#llmModel').value.trim();
+  LLM.key = $('#llmKey').value.trim();
+  LLM.on = !!LLM.key;
+  try{ sessionStorage.setItem('molunchuk.llm', JSON.stringify({endpoint:LLM.endpoint, model:LLM.model, key:LLM.key})); }catch(e){}
+  $('#llmModal').classList.add('hidden');
+  $('#btnLLM').textContent = LLM.on ? 'LLM 대사 연동 (켜짐)' : 'LLM 대사 연동 (선택)';
+});
+
+/* ─── 초기화 ─── */
+window.addEventListener('resize', () => { initBg(); initEye(); });
+loadLearn();
+initBg(); initEye();
+G.eyeNextBlink = performance.now() + 2600;
+updateScore();
+resetDoorUI();
+renderMeters();
+refreshLearnUI();
+updateChips();
+setTalksEnabled(false);
+showTitle();
+requestAnimationFrame(loop);
+
+/* 테스트/디버그 핸들 */
+window.__MLC = {
+  G, DOORS, get W(){ return W; }, PRIOR, LEARN: () => LEARN_ROUNDS,
+  probsFrom, computeFeatures, learnFrom, resetLearn, startMatch, beginRound, doSeal,
+  get phase(){ return G.phase; }, set ptrSeen(v){ G.ptrSeen = v; },
+  bubbleBusy,
+  teleport(x,y){ ptr.x = x; ptr.y = y; G.ptrSeen = true; },
+};
+</script>
+</body>
+</html>
